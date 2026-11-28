@@ -1,15 +1,16 @@
 # DevTrace
 
-**Local-first, cross-language developer diagnostics and environment snapshot CLI.**
+**Local-first, evidence-driven developer diagnostics and environment reproducibility CLI + MCP Server.**
 
-DevTrace captures a structured, versioned JSON snapshot of your development machine and project metadata so you can inspect and share environment context without manually running dozens of commands.
+DevTrace captures structured, privacy-safe snapshots of your development machine, detects silent dependency drift, compares environments across machines, runs deterministic crash diagnostics, and exposes environment intelligence directly to AI coding agents (Cursor, Claude Code, Windsurf) via MCP.
 
-## Features (v0.1.0)
+## Why DevTrace?
 
-- **Zero Runtime Dependencies:** Built purely with the Python 3.10+ standard library.
-- **Local-First & Private:** Runs completely offline. Never reads `.env` files, source code, or secrets, and redacts absolute project paths by default.
-- **Safe Inspection:** Never executes project scripts or modifies installed packages.
-- **Language-Neutral JSON Schema:** Produces clean, versioned JSON snapshots (`schema_version: "1.0"`).
+- **"Works on My Machine" Solved:** Compare snapshots across laptops or CI (`devtrace compare`) to pinpoint OS, runtime, and package version mismatches in seconds.
+- **Silent Drift Detection:** Catch packages installed in `.venv` or `node_modules` that are missing from `pyproject.toml`, `requirements.txt`, or `package.json` before they break CI.
+- **Deterministic First, AI Second:** Offline rule engine maps crash logs (`ModuleNotFoundError`, `Cannot find module`) to verified snapshot evidence—no hallucinations, no cloud lock-in.
+- **Native MCP Server (`devtrace mcp`):** Let Claude Code, Cursor, or Windsurf inspect your live environment and diagnose failures automatically.
+- **Zero Runtime Dependencies:** Built purely with the Python 3.10+ standard library. Never reads `.env` secrets or executes project scripts.
 
 ## Installation
 
@@ -23,3 +24,18 @@ cd devtrace
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+
+# 1. Capture a privacy-safe environment & dependency snapshot
+devtrace capture
+
+# 2. Run offline deterministic diagnostics (with optional crash log)
+devtrace diagnose --error-file crash.log
+
+# 3. Compare two machine snapshots
+devtrace compare machine-a.json machine-b.json
+
+# 4. Generate a shareable Markdown bug report for GitHub issues
+devtrace report --error-file crash.log --output bug-report.md
+
+# 5. Get an evidence-grounded AI explanation (Local Ollama or BYOK OpenAI-compatible API)
+devtrace explain --error-file crash.log

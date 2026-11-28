@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+from devtrace import SCHEMA_VERSION
 from devtrace.cli import main
 
 
@@ -23,7 +24,7 @@ def test_cli_capture_creates_valid_snapshot(tmp_path: Path, capsys):
     assert snapshot_file.is_file()
 
     data = json.loads(snapshot_file.read_text(encoding="utf-8"))
-    assert data["schema_version"] == "1.0"
+    assert data["schema_version"] == SCHEMA_VERSION
     assert data["runtimes"]["python"]["available"] is True
     assert data["runtimes"]["node"]["available"] is False
     assert data["project"]["detected_languages"] == ["python"]

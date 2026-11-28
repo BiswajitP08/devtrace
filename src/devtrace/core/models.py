@@ -49,12 +49,31 @@ class ProjectInfo:
 
 
 @dataclass(frozen=True)
+class LanguageDependencies:
+    """Declared vs installed packages and drift summary for one ecosystem."""
+
+    declared: dict[str, str] = field(default_factory=dict)
+    installed: dict[str, str] = field(default_factory=dict)
+    missing_from_env: list[str] = field(default_factory=list)
+    undeclared_in_manifest: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class DependenciesInfo:
+    """Dependency breakdown across supported project ecosystems."""
+
+    python: LanguageDependencies = field(default_factory=LanguageDependencies)
+    node: LanguageDependencies = field(default_factory=LanguageDependencies)
+
+
+@dataclass(frozen=True)
 class EnvironmentSnapshot:
     """Versioned, language-neutral snapshot of a development environment."""
 
     system: SystemInfo
     runtimes: RuntimesInfo
     project: ProjectInfo
+    dependencies: DependenciesInfo = field(default_factory=DependenciesInfo)
     collection_warnings: list[str] = field(default_factory=list)
     schema_version: str = SCHEMA_VERSION
     devtrace_version: str = __version__
