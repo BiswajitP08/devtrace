@@ -1,0 +1,31 @@
+{
+  "system": {
+    "os": "Linux",
+    "os_release": "Ubuntu 26.04.1 LTS",
+    "architecture": "x86_64"
+  },
+  "runtimes": {
+    "python": {
+      "available": true,
+      "version": "3.14.4"
+    },
+    "node": {
+      "available": true,
+      "version": "26.13.1"
+    }
+  },
+  "project": {
+    "path_policy": "redacted",
+    "detected_languages": [
+      "python"
+    ],
+    "metadata_files": [
+      "pyproject.toml"
+    ]
+  },
+  "collection_warnings": [],
+  "schema_version": "1.0",
+  "devtrace_version": "0.1.0",
+  "snapshot_id": "81ffebb5-2ee8-4827-9564-6d0a7d5a4169",
+  "captured_at": "2026-11-28T14:03:43Z"
+}

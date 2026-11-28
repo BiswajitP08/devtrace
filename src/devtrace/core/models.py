@@ -1,0 +1,66 @@
+"""Core data models for DevTrace environment snapshots."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+
+from devtrace import SCHEMA_VERSION, __version__
+
+
+def _utc_now_iso() -> str:
+    """Return current UTC timestamp in ISO-8601 format."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclass(frozen=True)
+class SystemInfo:
+    """Host operating system and hardware architecture details."""
+
+    os: str
+    os_release: str
+    architecture: str
+
+
+@dataclass(frozen=True)
+class RuntimeInfo:
+    """Availability and version metadata for a language runtime."""
+
+    available: bool
+    version: str | None = None
+
+
+@dataclass(frozen=True)
+class RuntimesInfo:
+    """Collection of detected language runtimes."""
+
+    python: RuntimeInfo
+    node: RuntimeInfo
+
+
+@dataclass(frozen=True)
+class ProjectInfo:
+    """Safe, non-invasive project metadata summary."""
+
+    path_policy: str = "redacted"
+    detected_languages: list[str] = field(default_factory=list)
+    metadata_files: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class EnvironmentSnapshot:
+    """Versioned, language-neutral snapshot of a development environment."""
+
+    system: SystemInfo
+    runtimes: RuntimesInfo
+    project: ProjectInfo
+    collection_warnings: list[str] = field(default_factory=list)
+    schema_version: str = SCHEMA_VERSION
+    devtrace_version: str = __version__
+    snapshot_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    captured_at: str = field(default_factory=_utc_now_iso)
+
+    def to_dict(self) -> dict:
+        """Convert snapshot dataclass tree into a plain JSON-serializable dict."""
+        return asdict(self)
