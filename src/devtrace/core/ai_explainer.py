@@ -63,7 +63,9 @@ def request_ai_explanation(
         "messages": [
             {
                 "role": "system",
-                "content": "You explain environment diagnostics strictly from provided JSON evidence.",
+                "content": (
+                    "You explain environment diagnostics strictly from provided JSON evidence."
+                ),
             },
             {"role": "user", "content": prompt},
         ],

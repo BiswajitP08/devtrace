@@ -19,6 +19,7 @@ def render_markdown_report(
     proj_info = snapshot.get("project", {}) or {}
     py_rt = rt_info.get("python", {}) or {}
     node_rt = rt_info.get("node", {}) or {}
+
     schema_ver = snapshot.get("schema_version")
     cli_ver = snapshot.get("devtrace_version")
     os_rel = sys_info.get("os_release", "unknown")
@@ -29,20 +30,15 @@ def render_markdown_report(
         "",
         f"- **Snapshot ID:** `{snapshot.get('snapshot_id', 'unknown')}`",
         f"- **Captured At (UTC):** `{snapshot.get('captured_at', 'unknown')}`",
-        f"- **Schema / CLI Version:** `{snapshot.get('schema_version')}` / `{snapshot.get('devtrace_version')}`",
-        "",
-        "## Environment Summary",
-        "",
-        f"- **OS:** {sys_info.get('os_release', 'unknown')} (`{sys_info.get('architecture', 'unknown')}`)",
-        f"- **Python:** `{py_rt.get('version') or 'not available'}`",
-        f"- **Node.js:** `{node_rt.get('version') or 'not available'}`",
-        f"- **Detected Languages:** {', '.join(proj_info.get('detected_languages', [])) or 'none'}",
-        f"- **Metadata Files:** {', '.join(proj_info.get('metadata_files', [])) or 'none'}",
         f"- **Schema / CLI Version:** `{schema_ver}` / `{cli_ver}`",
         "",
         "## Environment Summary",
         "",
         f"- **OS:** {os_rel} (`{arch}`)",
+        f"- **Python:** `{py_rt.get('version') or 'not available'}`",
+        f"- **Node.js:** `{node_rt.get('version') or 'not available'}`",
+        f"- **Detected Languages:** {', '.join(proj_info.get('detected_languages', [])) or 'none'}",
+        f"- **Metadata Files:** {', '.join(proj_info.get('metadata_files', [])) or 'none'}",
         "",
         "## Diagnostic Findings",
         "",
