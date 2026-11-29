@@ -6,7 +6,10 @@ import importlib.metadata
 import re
 from pathlib import Path
 
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 fallback
+    import tomli as tomllib  # type: ignore[no-redef]
 
 from devtrace.core.models import LanguageDependencies
 
