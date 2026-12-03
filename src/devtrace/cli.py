@@ -18,6 +18,7 @@ from devtrace.core.comparator import (
     load_snapshot_file,
 )
 from devtrace.core.diagnostics import DiagnosticReport, load_error_file, run_diagnostics
+from devtrace.core.healer import build_heal_plan, execute_sandbox_heal
 from devtrace.core.reporter import render_markdown_report
 from devtrace.mcp_server import serve_stdio
 from devtrace.storage.history_store import (
@@ -237,6 +238,40 @@ def build_parser() -> argparse.ArgumentParser:
         "--offline",
         action="store_true",
         help="Run deterministic offline tool investigation without calling an LLM.",
+    )
+
+    # 10. heal (Isolated sandbox verification & self-healing)
+    heal_parser = subparsers.add_parser(
+        "heal",
+        help="Verify missing dependency fixes inside an isolated temporary sandbox.",
+    )
+    heal_parser.add_argument(
+        "--project",
+        type=str,
+        default=".",
+        help="Path to the project directory (default: current directory).",
+    )
+    heal_parser.add_argument(
+        "--error-file",
+        type=str,
+        default=None,
+        help="Optional crash log file to infer missing packages from.",
+    )
+    heal_parser.add_argument(
+        "--verify-cmd",
+        type=str,
+        default=None,
+        help="Optional command to run inside the sandbox to verify the fix (e.g. 'pytest').",
+    )
+    heal_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview the repair plan without creating a sandbox.",
+    )
+    heal_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Apply the fix to the active host environment after sandbox verification passes.",
     )
 
     return parser
@@ -554,6 +589,40 @@ def main(argv: list[str] | None = None) -> int:
             print()
         print(result.answer)
         return 0
+
+    if args.command == "heal":
+        try:
+            err_text = load_error_file(Path(args.error_file)) if args.error_file else None
+            plan = build_heal_plan(
+                project_dir=Path(args.project),
+                error_text=err_text,
+                verify_command=args.verify_cmd,
+            )
+            result = execute_sandbox_heal(
+                project_dir=Path(args.project),
+                plan=plan,
+                dry_run=args.dry_run,
+                apply_to_host=args.apply,
+            )
+        except (FileNotFoundError, NotADirectoryError, ValueError, OSError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        print("DevTrace Sandbox Heal Report")
+        print(f"  Proposed Packages : {', '.join(plan.proposed_pip_args) or 'none'}")
+        print(f"  Sandbox Tested    : {result.sandbox_tested}")
+        if result.install_succeeded is not None:
+            print(f"  Install Status    : {'OK' if result.install_succeeded else 'FAILED'}")
+        if result.verify_succeeded is not None:
+            print(f"  Verify Status     : {'PASSED' if result.verify_succeeded else 'FAILED'}")
+        print(f"  Applied to Host   : {result.applied_to_host}")
+        for line in result.logs:
+            print(f"  - {line}")
+        return (
+            0
+            if (result.install_succeeded is not False and result.verify_succeeded is not False)
+            else 1
+        )
 
     return 1
 
