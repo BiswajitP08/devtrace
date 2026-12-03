@@ -19,6 +19,11 @@ from devtrace.core.comparator import (
 from devtrace.core.diagnostics import DiagnosticReport, load_error_file, run_diagnostics
 from devtrace.core.reporter import render_markdown_report
 from devtrace.mcp_server import serve_stdio
+from devtrace.storage.history_store import (
+    find_baseline_snapshot,
+    list_history,
+    save_to_history,
+)
 from devtrace.storage.json_store import resolve_output_path, write_snapshot_atomic
 
 
@@ -57,6 +62,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--force",
         action="store_true",
         help="Overwrite the output snapshot file if it already exists.",
+    )
+    capture_parser.add_argument(
+        "--tag",
+        type=str,
+        default=None,
+        help="Optional label for this snapshot (e.g., 'working', 'pre-upgrade').",
     )
 
     # 2. compare
@@ -161,17 +172,58 @@ def build_parser() -> argparse.ArgumentParser:
         "mcp",
         help="Start DevTrace as a stdio Model Context Protocol (MCP) server.",
     )
+    # 7. history (Time-travel snapshot timeline)
+    history_parser = subparsers.add_parser(
+        "history",
+        help="List recorded environment snapshots in chronological order.",
+    )
+    history_parser.add_argument(
+        "--project",
+        type=str,
+        default=".",
+        help="Path to the project directory (default: current directory).",
+    )
+
+    # 8. diff (Time-travel diff against latest or tagged baseline)
+    diff_parser = subparsers.add_parser(
+        "diff",
+        help="Compare current live environment against a saved baseline snapshot.",
+    )
+    diff_parser.add_argument(
+        "--project",
+        type=str,
+        default=".",
+        help="Path to the project directory (default: current directory).",
+    )
+    diff_parser.add_argument(
+        "--against-tag",
+        type=str,
+        default=None,
+        help="Compare against the latest snapshot with this tag (e.g., 'working').",
+    )
+    diff_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Output diff result as machine-readable JSON.",
+    )
 
     return parser
 
 
-def _run_capture(project_arg: str, output_arg: str | None, force: bool) -> int:
+def _run_capture(
+    project_arg: str,
+    output_arg: str | None,
+    force: bool,
+    tag: str | None = None,
+) -> int:
     """Execute the `capture` subcommand and print a concise summary."""
     project_dir = Path(project_arg)
     try:
-        snapshot = capture_environment(project_dir)
+        snapshot = capture_environment(project_dir, tag=tag)
         output_path = resolve_output_path(project_dir, output_arg)
         saved_path = write_snapshot_atomic(snapshot, output_path, force=force)
+        history_path = save_to_history(project_dir, snapshot)
     except (FileNotFoundError, NotADirectoryError, FileExistsError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -190,6 +242,8 @@ def _run_capture(project_arg: str, output_arg: str | None, force: bool) -> int:
 
     print("DevTrace snapshot captured successfully.")
     print(f"  Snapshot ID : {snapshot.snapshot_id}")
+    if snapshot.tag:
+        print(f"  Tag         : {snapshot.tag}")
     print(f"  System      : {snapshot.system.os_release} ({snapshot.system.architecture})")
     print(f"  Python      : {snapshot.runtimes.python.version}")
     print(f"  Node.js     : {node_ver}")
@@ -206,6 +260,7 @@ def _run_capture(project_arg: str, output_arg: str | None, force: bool) -> int:
     if drift_count > 0:
         print(f"  Drift Alert : {drift_count} dependency mismatch(es) detected")
     print(f"  Saved to    : {saved_path}")
+    print(f"  History     : {history_path}")
     return 0
 
 
@@ -339,6 +394,46 @@ def _run_report(
     return 0
 
 
+def _run_history(project_arg: str) -> int:
+    """List stored historical snapshots for a project."""
+    entries = list_history(Path(project_arg))
+    if not entries:
+        print("No snapshot history recorded yet. Run `devtrace capture` first.")
+        return 0
+
+    print("DevTrace Environment History (oldest -> newest)")
+    for idx, entry in enumerate(entries, start=1):
+        tag_label = f" [tag: {entry.tag}]" if entry.tag else ""
+        short_id = entry.snapshot_id.split("-")[0]
+        print(
+            f"  {idx}. {entry.captured_at} | {short_id}{tag_label} | "
+            f"Py {entry.python_version or 'n/a'} | "
+            f"Node {entry.node_version or 'n/a'} | drift={entry.drift_count}"
+        )
+    return 0
+
+
+def _run_diff(project_arg: str, against_tag: str | None, as_json: bool) -> int:
+    """Compare current live environment against a stored historical baseline."""
+    project_dir = Path(project_arg)
+    try:
+        baseline_entry = find_baseline_snapshot(project_dir, tag=against_tag)
+        baseline_data = load_snapshot_file(baseline_entry.file_path)
+        current_snap = capture_environment(project_dir).to_dict()
+        comparison = compare_snapshots(baseline_data, current_snap)
+    except (FileNotFoundError, NotADirectoryError, ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if as_json:
+        print(json.dumps(comparison.to_dict(), indent=2))
+    else:
+        label = f"tag '{against_tag}'" if against_tag else "latest snapshot"
+        print(f"Time-Travel Diff (baseline: {label} @ {baseline_entry.captured_at})")
+        _print_comparison(comparison)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Main CLI execution entry point."""
     parser = build_parser()
@@ -353,6 +448,7 @@ def main(argv: list[str] | None = None) -> int:
             project_arg=args.project,
             output_arg=args.output,
             force=args.force,
+            tag=args.tag,
         )
 
     if args.command == "compare":
@@ -395,6 +491,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "mcp":
         return serve_stdio()
+
+    if args.command == "history":
+        return _run_history(project_arg=args.project)
+
+    if args.command == "diff":
+        return _run_diff(
+            project_arg=args.project,
+            against_tag=args.against_tag,
+            as_json=args.as_json,
+        )
 
     return 1
 

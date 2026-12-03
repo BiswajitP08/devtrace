@@ -74,6 +74,7 @@ class EnvironmentSnapshot:
     runtimes: RuntimesInfo
     project: ProjectInfo
     dependencies: DependenciesInfo = field(default_factory=DependenciesInfo)
+    tag: str | None = None
     collection_warnings: list[str] = field(default_factory=list)
     schema_version: str = SCHEMA_VERSION
     devtrace_version: str = __version__

@@ -1,4 +1,4 @@
-"""Capture orchestrator combining system, runtime, project, and dependency collectors."""
+"""Capture orchestrator for system, runtime, project, and dependency collectors."""
 
 from __future__ import annotations
 
@@ -17,7 +17,10 @@ from devtrace.core.models import (
 from devtrace.project.detector import detect_project_info
 
 
-def capture_environment(project_dir: Path) -> EnvironmentSnapshot:
+def capture_environment(
+    project_dir: Path,
+    tag: str | None = None,
+) -> EnvironmentSnapshot:
     """Capture a complete, structured snapshot of the development environment."""
     resolved_project = project_dir.resolve()
     project_info, project_warnings = detect_project_info(resolved_project)
@@ -41,6 +44,8 @@ def capture_environment(project_dir: Path) -> EnvironmentSnapshot:
         *node_dep_warnings,
     ]
 
+    cleaned_tag = tag.strip() if tag and tag.strip() else None
+
     return EnvironmentSnapshot(
         system=system_info,
         runtimes=RuntimesInfo(
@@ -52,5 +57,6 @@ def capture_environment(project_dir: Path) -> EnvironmentSnapshot:
             python=py_deps,
             node=node_deps,
         ),
+        tag=cleaned_tag,
         collection_warnings=all_warnings,
     )
