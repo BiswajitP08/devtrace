@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from devtrace import __version__
+from devtrace.core.agent import run_devtrace_agent
 from devtrace.core.ai_explainer import build_grounded_prompt, request_ai_explanation
 from devtrace.core.collector import capture_environment
 from devtrace.core.comparator import (
@@ -206,6 +207,36 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="as_json",
         help="Output diff result as machine-readable JSON.",
+    )
+
+    # 9. ask (Multi-step agentic environment investigator)
+    ask_parser = subparsers.add_parser(
+        "ask",
+        help="Ask DevTrace Agent a question about your environment or bug.",
+    )
+    ask_parser.add_argument("question", type=str, help="Natural language question to investigate.")
+    ask_parser.add_argument(
+        "--project",
+        type=str,
+        default=".",
+        help="Path to the project directory (default: current directory).",
+    )
+    ask_parser.add_argument(
+        "--error-file",
+        type=str,
+        default=None,
+        help="Optional crash log file for the agent to analyze.",
+    )
+    ask_parser.add_argument(
+        "--model",
+        type=str,
+        default=None,
+        help="LLM model name (default: DEVTRACE_AI_MODEL or llama3.2).",
+    )
+    ask_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Run deterministic offline tool investigation without calling an LLM.",
     )
 
     return parser
@@ -501,6 +532,28 @@ def main(argv: list[str] | None = None) -> int:
             against_tag=args.against_tag,
             as_json=args.as_json,
         )
+
+    if args.command == "ask":
+        try:
+            err_path = Path(args.error_file) if args.error_file else None
+            result = run_devtrace_agent(
+                question=args.question,
+                project_dir=Path(args.project),
+                error_file=err_path,
+                model=args.model,
+                offline_only=args.offline,
+            )
+        except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        if result.tool_trace:
+            print("Agent Tool Execution Trace:")
+            for idx, step in enumerate(result.tool_trace, start=1):
+                print(f"  {idx}. {step.tool_name} -> {step.summary}")
+            print()
+        print(result.answer)
+        return 0
 
     return 1
 
