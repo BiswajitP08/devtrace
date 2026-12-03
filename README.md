@@ -4,6 +4,8 @@
 
 **Autonomous, Local-First Environment Diagnostics, Silent Drift Detection & Sandbox Self-Healing**
 
+
+[![PyPI version](https://img.shields.io/pypi/v/devtrace-cli.svg)](https://pypi.org/project/devtrace-cli/)
 [![CI](https://github.com/SUBHAM646/devtrace/actions/workflows/tests.yaml/badge.svg)](https://github.com/SUBHAM646/devtrace/actions/workflows/tests.yaml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -79,7 +81,7 @@ DevTrace is built on a strict **"Deterministic Evidence First, Agentic Reasoning
 ### From PyPI
 
 ```bash
-pip install devtrace
+pip install devtrace-cli
 ```
 
 ### From Source (Local Development)

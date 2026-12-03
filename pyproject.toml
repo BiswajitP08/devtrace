@@ -3,7 +3,7 @@ requires = ["hatchling>=1.21.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "devtrace"
+name = "devtrace-cli"
 version = "1.0.0"
 description = "Local-first, cross-language developer diagnostics and environment snapshot CLI."
 readme = "README.md"
