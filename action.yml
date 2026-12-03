@@ -1,0 +1,61 @@
+name: "DevTrace Environment & Drift Guard"
+description: "Capture environment snapshots, detect silent dependency drift, and generate diagnostic reports in CI."
+branding:
+  icon: "activity"
+  color: "blue"
+
+inputs:
+  project-dir:
+    description: "Path to the project directory to inspect"
+    required: false
+    default: "."
+  error-file:
+    description: "Optional path to a crash log or test failure output"
+    required: false
+    default: ""
+  fail-on-error-findings:
+    description: "Fail the CI step if ERROR-severity diagnostic rules trigger"
+    required: false
+    default: "false"
+
+outputs:
+  snapshot-path:
+    description: "Path to the generated DevTrace JSON snapshot"
+    value: ${{ steps.run-devtrace.outputs.snapshot_path }}
+  report-path:
+    description: "Path to the generated Markdown diagnostic report"
+    value: ${{ steps.run-devtrace.outputs.report_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install DevTrace
+      shell: bash
+      run: pip install "${{ github.action_path }}"
+
+    - name: Run DevTrace Capture & Diagnostics
+      id: run-devtrace
+      shell: bash
+      run: |
+        mkdir -p .devtrace
+        devtrace capture --project "${{ inputs.project-dir }}" --output .devtrace/ci-snapshot.json --force
+        if [ -n "${{ inputs.error-file }}" ] && [ -f "${{ inputs.error-file }}" ]; then
+          devtrace report --snapshot .devtrace/ci-snapshot.json --error-file "${{ inputs.error-file }}" --output .devtrace/ci-report.md
+        else
+          devtrace report --snapshot .devtrace/ci-snapshot.json --output .devtrace/ci-report.md
+        fi
+        echo "snapshot_path=.devtrace/ci-snapshot.json" >> "$GITHUB_OUTPUT"
+        echo "report_path=.devtrace/ci-report.md" >> "$GITHUB_OUTPUT"
+        cat .devtrace/ci-report.md >> "$GITHUB_STEP_SUMMARY"
+
+        if [ "${{ inputs.fail-on-error-findings }}" = "true" ]; then
+          python -c '
+        import json, subprocess, sys
+        out = subprocess.check_output(["devtrace", "diagnose", "--snapshot", ".devtrace/ci-snapshot.json", "--json"])
+        data = json.loads(out)
+        errors = [f for f in data.get("findings", []) if f.get("severity") == "error"]
+        if errors:
+            print(f"DevTrace CI Guard failed: {len(errors)} error finding(s) detected.", file=sys.stderr)
+            sys.exit(1)
+        '
+        fi
