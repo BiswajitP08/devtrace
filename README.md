@@ -4,7 +4,7 @@
 
 **Autonomous, Local-First Environment Diagnostics, Silent Drift Detection & Sandbox Self-Healing**
 
-[![CI](https://github.com/SUBHAM646/devtrace/actions/workflows/ci.yml/badge.svg)](https://github.com/SUBHAM646/devtrace/actions/workflows/ci.yml)
+[![CI](https://github.com/SUBHAM646/devtrace/actions/workflows/tests.yaml/badge.svg)](https://github.com/SUBHAM646/devtrace/actions/workflows/tests.yaml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Compatible-purple.svg)](#ai-coding-agent-integration-mcp-server)
