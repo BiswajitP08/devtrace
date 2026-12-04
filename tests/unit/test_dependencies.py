@@ -47,3 +47,20 @@ def test_node_dependencies_drift_detection(tmp_path: Path):
     assert deps.installed == {"express": "4.19.2", "lodash": "4.17.21"}
     assert deps.missing_from_env == ["axios"]
     assert deps.undeclared_in_manifest == ["lodash"]
+
+
+def test_python_dependencies_skip_non_matching_env_markers(tmp_path: Path):
+    (tmp_path / "requirements.txt").write_text(
+        'never-installed-pkg>=1.0; python_version < "3.0"\n'
+        'always-pkg>=1.0; python_version >= "3.0"\n',
+        encoding="utf-8",
+    )
+    with patch(
+        "devtrace.collectors.python_deps._get_installed_packages",
+        return_value={"always-pkg": "1.2.0"},
+    ):
+        deps, _ = collect_python_dependencies(tmp_path, has_python_manifest=True)
+
+    assert "never-installed-pkg" not in deps.declared
+    assert "never-installed-pkg" not in deps.missing_from_env
+    assert deps.declared["always-pkg"] == ">=1.0"

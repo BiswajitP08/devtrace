@@ -94,3 +94,13 @@ def test_cli_compare_json_output(tmp_path: Path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["runtime_changes"][0]["left"] == "3.11.0"
     assert out["runtime_changes"][0]["right"] == "3.12.0"
+
+
+def test_compare_reports_runtime_availability_right_value():
+    left = {"schema_version": "1.2", "runtimes": {"node": {"available": True, "version": "20.1.0"}}}
+    right = {"schema_version": "1.2", "runtimes": {"node": {"available": False, "version": None}}}
+
+    changes = {c.field: c for c in compare_snapshots(left, right).runtime_changes}
+
+    assert changes["runtimes.node.available"].left is True
+    assert changes["runtimes.node.available"].right is False

@@ -153,7 +153,7 @@ def compare_snapshots(
                 FieldChange(
                     field=f"runtimes.{lang}.available",
                     left=l_info.get("available"),
-                    right=r_info.get(lang, {}).get("available"),
+                    right=r_info.get("available"),
                 )
             )
         if l_info.get("version") != r_info.get("version"):

@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.metadata
+import operator
+import os
+import platform
 import re
+import sys
 from pathlib import Path
 
 try:
@@ -14,6 +19,16 @@ except ModuleNotFoundError:  # Python 3.10 fallback
 from devtrace.core.models import LanguageDependencies
 
 _REQ_PATTERN = re.compile(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(.*)$")
+_CMP_OPS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.In: lambda a, b: a in b,
+    ast.NotIn: lambda a, b: a not in b,
+}
 
 
 def normalize_pkg_name(name: str) -> str:
@@ -26,7 +41,10 @@ def _parse_requirement_line(raw_line: str) -> tuple[str, str] | None:
     line = raw_line.split("#", 1)[0].strip()
     if not line or line.startswith(("-", "git+", "http://", "https://", ".")):
         return None
-    line = line.split(";", 1)[0].strip()
+    line, _, marker = line.partition(";")
+    line, marker = line.strip(), marker.strip()
+    if marker and not _evaluate_env_marker(marker):
+        return None
     match = _REQ_PATTERN.match(line)
     if not match:
         return None
@@ -134,3 +152,86 @@ def collect_python_dependencies(
         ),
         [*warn_py, *warn_req],
     )
+
+
+def _ver_tuple(ver_str: str) -> tuple[int, ...]:
+    nums: list[int] = []
+    for part in ver_str.split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        if digits:
+            nums.append(int(digits))
+        else:
+            break
+    return tuple(nums)
+
+
+def _evaluate_env_marker(marker_expr: str) -> bool:
+    """Evaluate PEP 508 environment markers safely with zero external dependencies."""
+    try:
+        from packaging.markers import InvalidMarker, Marker, UndefinedEnvironmentName
+
+        try:
+            return bool(Marker(marker_expr).evaluate())
+        except (InvalidMarker, UndefinedEnvironmentName):
+            return True
+    except ModuleNotFoundError:
+        pass
+
+    env_vars: dict[str, str] = {
+        "python_version": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "python_full_version": platform.python_version(),
+        "os_name": os.name,
+        "sys_platform": sys.platform,
+        "platform_system": platform.system(),
+        "platform_machine": platform.machine(),
+        "platform_release": platform.release(),
+        "implementation_name": sys.implementation.name,
+    }
+    version_keys = {"python_version", "python_full_version"}
+
+    def _eval_node(node: ast.AST) -> object:
+        if isinstance(node, ast.Expression):
+            return _eval_node(node.body)
+        if isinstance(node, ast.BoolOp):
+            if isinstance(node.op, ast.And):
+                return all(bool(_eval_node(v)) for v in node.values)
+            if isinstance(node.op, ast.Or):
+                return any(bool(_eval_node(v)) for v in node.values)
+            raise ValueError("Unsupported boolean operator")
+        if isinstance(node, ast.Compare):
+            left_val = _eval_node(node.left)
+            left_is_ver = isinstance(node.left, ast.Name) and node.left.id in version_keys
+            for op, comp in zip(node.ops, node.comparators):
+                right_val = _eval_node(comp)
+                right_is_ver = isinstance(comp, ast.Name) and comp.id in version_keys
+                op_fn = _CMP_OPS.get(type(op))
+                if op_fn is None:
+                    raise ValueError("Unsupported comparison operator")
+                if (
+                    (left_is_ver or right_is_ver)
+                    and isinstance(left_val, str)
+                    and isinstance(right_val, str)
+                ):
+                    ok = op_fn(_ver_tuple(left_val), _ver_tuple(right_val))
+                else:
+                    ok = op_fn(left_val, right_val)
+                if not ok:
+                    return False
+                left_val = right_val
+                left_is_ver = right_is_ver
+            return True
+        if isinstance(node, ast.Name):
+            if node.id not in env_vars:
+                raise ValueError(f"Unknown marker variable: {node.id}")
+            return env_vars[node.id]
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return [_eval_node(elt) for elt in node.elts]
+        raise ValueError("Unsupported AST node in marker")
+
+    try:
+        tree = ast.parse(marker_expr, mode="eval")
+        return bool(_eval_node(tree))
+    except Exception:
+        return True
