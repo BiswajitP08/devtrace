@@ -20,6 +20,7 @@ from devtrace.core.comparator import (
 from devtrace.core.diagnostics import DiagnosticReport, load_error_file, run_diagnostics
 from devtrace.core.healer import build_heal_plan, execute_sandbox_heal
 from devtrace.core.reporter import render_markdown_report
+from devtrace.core.shell_hook import install_shell_hook, uninstall_shell_hook
 from devtrace.mcp_server import serve_stdio
 from devtrace.storage.history_store import (
     find_baseline_snapshot,
@@ -27,6 +28,7 @@ from devtrace.storage.history_store import (
     save_to_history,
 )
 from devtrace.storage.json_store import resolve_output_path, write_snapshot_atomic
+from devtrace.storage.memory import EpisodicMemoryStore
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -272,6 +274,40 @@ def build_parser() -> argparse.ArgumentParser:
         "--apply",
         action="store_true",
         help="Apply the fix to the active host environment after sandbox verification passes.",
+    )
+    # 11. hook (Automatic shell error advisor)
+    hook_parser = subparsers.add_parser(
+        "hook",
+        help="Install or remove automatic shell failure hook (bash/zsh).",
+    )
+    hook_parser.add_argument(
+        "hook_action",
+        choices=["install", "uninstall"],
+        help="Whether to install or uninstall the shell hook.",
+    )
+    hook_parser.add_argument(
+        "--rc-file",
+        type=str,
+        default=None,
+        help="Optional path to shell rc file (defaults to ~/.bashrc).",
+    )
+
+    # 12. memory (Local episodic bug fix memory)
+    memory_parser = subparsers.add_parser(
+        "memory",
+        help="View previously verified environment bug fixes in local memory.",
+    )
+    memory_parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="Maximum number of solved bugs to display (default: 10).",
+    )
+    memory_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Output stored memory records as JSON.",
     )
 
     return parser
@@ -623,6 +659,35 @@ def main(argv: list[str] | None = None) -> int:
             if (result.install_succeeded is not False and result.verify_succeeded is not False)
             else 1
         )
+
+    if args.command == "hook":
+        rc_path_arg = Path(args.rc_file) if args.rc_file else None
+        if args.hook_action == "install":
+            hook_path, rc_path = install_shell_hook(rc_file=rc_path_arg)
+            print(f"Installed DevTrace shell hook at: {hook_path}")
+            print(f"Updated shell config: {rc_path}")
+            print(f"Run `source {rc_path}` or open a new terminal to activate.")
+        else:
+            removed = uninstall_shell_hook(rc_file=rc_path_arg)
+            if removed:
+                print("Uninstalled DevTrace shell hook successfully.")
+            else:
+                print("No DevTrace shell hook found to remove.")
+        return 0
+
+    if args.command == "memory":
+        records = EpisodicMemoryStore().list_recent(limit=args.limit)
+        if args.as_json:
+            print(json.dumps(records, indent=2))
+            return 0
+        if not records:
+            print("No solved environment fixes recorded in ~/.devtrace/memory.db yet.")
+            return 0
+        for rec in records:
+            pkgs = ", ".join(rec["fixed_packages"])
+            print(f"[{rec['signature']}] ({rec['hit_count']}x) {rec['error_summary']}")
+            print(f"   Verified fix: {pkgs}")
+        return 0
 
     return 1
 

@@ -15,6 +15,11 @@ SUPPORTED_METADATA_FILES: dict[str, str] = {
     "package-lock.json": "node",
     "yarn.lock": "node",
     "pnpm-lock.yaml": "node",
+    "go.mod": "go",
+    "Cargo.toml": "rust",
+    "pom.xml": "java",
+    "build.gradle": "java",
+    "build.gradle.kts": "java",
 }
 
 

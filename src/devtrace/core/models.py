@@ -37,6 +37,21 @@ class RuntimesInfo:
 
     python: RuntimeInfo
     node: RuntimeInfo
+    go: RuntimeInfo = field(default_factory=lambda: RuntimeInfo(available=False))
+    rust: RuntimeInfo = field(default_factory=lambda: RuntimeInfo(available=False))
+    java: RuntimeInfo = field(default_factory=lambda: RuntimeInfo(available=False))
+
+
+@dataclass(frozen=True)
+class ToolchainInfo:
+    """Detected GPU, CUDA, and native build toolchain metadata."""
+
+    gpu_available: bool = False
+    gpu_name: str | None = None
+    driver_cuda_version: str | None = None
+    nvcc_version: str | None = None
+    gcc_version: str | None = None
+    cmake_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +79,9 @@ class DependenciesInfo:
 
     python: LanguageDependencies = field(default_factory=LanguageDependencies)
     node: LanguageDependencies = field(default_factory=LanguageDependencies)
+    go: LanguageDependencies = field(default_factory=LanguageDependencies)
+    rust: LanguageDependencies = field(default_factory=LanguageDependencies)
+    java: LanguageDependencies = field(default_factory=LanguageDependencies)
 
 
 @dataclass(frozen=True)
@@ -74,6 +92,7 @@ class EnvironmentSnapshot:
     runtimes: RuntimesInfo
     project: ProjectInfo
     dependencies: DependenciesInfo = field(default_factory=DependenciesInfo)
+    toolchain: ToolchainInfo = field(default_factory=ToolchainInfo)
     tag: str | None = None
     collection_warnings: list[str] = field(default_factory=list)
     schema_version: str = SCHEMA_VERSION

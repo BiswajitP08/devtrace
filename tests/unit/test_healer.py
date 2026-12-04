@@ -11,15 +11,15 @@ from devtrace.core.healer import build_heal_plan, execute_sandbox_heal
 
 def test_build_heal_plan_infers_missing_and_import_packages(tmp_path: Path):
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "demo"\ndependencies = ["requests>=2.31.0"]\n',
+        '[project]\nname = "demo"\ndependencies = ["nonexistent-demo-pkg>=1.0.0"]\n',
         encoding="utf-8",
     )
     trace = "ModuleNotFoundError: No module named 'cv2'\n"
     plan = build_heal_plan(tmp_path, error_text=trace, verify_command="pytest")
 
     assert "opencv-python" in plan.missing_packages
-    assert "requests" in plan.missing_packages
-    assert "requests>=2.31.0" in plan.proposed_pip_args
+    assert "nonexistent-demo-pkg" in plan.missing_packages
+    assert "nonexistent-demo-pkg>=1.0.0" in plan.proposed_pip_args
     assert "opencv-python" in plan.proposed_pip_args
 
 

@@ -13,6 +13,7 @@ from typing import Any
 
 from devtrace.core.collector import capture_environment
 from devtrace.core.diagnostics import _PY_MISSING_MOD_RE, _normalize_py, run_diagnostics
+from devtrace.storage.memory import EpisodicMemoryStore
 
 # Common import-name -> PyPI distribution mappings
 IMPORT_TO_PYPI: dict[str, str] = {
@@ -204,6 +205,16 @@ def execute_sandbox_heal(
                 if applied
                 else f"Host apply failed with code {h_proc.returncode}."
             )
+            if applied:
+                try:
+                    summary = plan.notes[0] if plan.notes else ", ".join(plan.missing_packages)
+                    EpisodicMemoryStore().record_fix(
+                        error_text=summary,
+                        fixed_packages=plan.proposed_pip_args,
+                        verify_command=plan.verify_command,
+                    )
+                except Exception:
+                    pass
 
         return HealResult(
             plan=plan,

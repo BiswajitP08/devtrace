@@ -22,6 +22,7 @@
 
 - [The Problem](#the-problem)
 - [Why DevTrace?](#why-devtrace)
+- [What's New in v1.1.0](#whats-new-in-v110)
 - [Core Capabilities](#core-capabilities)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
@@ -56,6 +57,7 @@ DevTrace is built on a strict **"Deterministic Evidence First, Agentic Reasoning
 4. **Isolated Sandbox Self-Healing (`devtrace heal`):** Tests missing dependency repairs inside a disposable `/tmp` virtual environment and runs your verification command before touching your host machine.
 5. **Native MCP Server (`devtrace mcp`):** Built-in stdio JSON-RPC Model Context Protocol server with zero external SDK dependencies.
 6. **Lightweight & Local-First:** Powered by the Python 3.10+ standard library (only `tomli` on Python 3.10). No cloud accounts, no telemetry, and no secret scraping.
+7. **Lightweight & Local-First:** Powered by the Python 3.10+ standard library (only `tomli` on Python 3.10). No cloud accounts, no telemetry, and no secret scraping.
 
 ---
 
@@ -72,6 +74,8 @@ DevTrace is built on a strict **"Deterministic Evidence First, Agentic Reasoning
 | `devtrace ask "<question>"` | Agentic AI | Multi-step tool-calling agent that investigates drift, history, and diagnostics (supports `--offline` deterministic fallback). |
 | `devtrace explain [--error-file <log>]` | AI Assistant | Evidence-grounded root-cause explanation powered by local Ollama or any OpenAI-compatible API. |
 | `devtrace heal [--verify-cmd "<cmd>"]` | Self-Healing | Verify missing package installations inside an isolated temporary virtualenv before applying to your host environment. |
+| `devtrace memory [--limit 10] [--json]` | Bug Memory | View previously verified environment bug fixes stored locally in `~/.devtrace/memory.db`. |
+| `devtrace hook install \| uninstall` | Shell Advisor | Install or remove the automatic `bash`/`zsh` command-failure advisor hook. |
 | `devtrace mcp` | Agent Protocol | Start DevTrace as a native stdio Model Context Protocol (MCP) server for AI IDEs and coding agents. |
 
 ---
@@ -163,6 +167,15 @@ devtrace ask "What dependency drift exists and how do I fix it?"
 devtrace ask "Check my project drift and history" --offline
 ```
 
+### 6.Enable Automatic Shell Failure Advisor & Inspect Bug Memory
+``` bash
+# Install lightweight bash/zsh hook to get instant alerts when commands fail
+devtrace hook install
+source ~/.bashrc
+
+# View previously solved environment fixes stored locally
+devtrace memory
+```
 ---
 
 ## Complete Command Reference
@@ -183,7 +196,12 @@ devtrace ask "<question>" [--project .] [--error-file crash.log] [--model llama3
 devtrace explain [--snapshot .devtrace/snapshot.json] [--error-file crash.log] [--model llama3.2] [--dry-run]
 devtrace heal [--project .] [--error-file crash.log] [--verify-cmd "pytest"] [--dry-run] [--apply]
 
-# 4. Model Context Protocol (MCP) Server
+# 4. Episodic Bug Memory & Automatic Shell Hook
+devtrace memory [--limit 10] [--json]
+devtrace hook install [--rc-file ~/.bashrc]
+devtrace hook uninstall [--rc-file ~/.bashrc]
+
+# 5. Model Context Protocol (MCP) Server
 devtrace mcp
 ```
 
@@ -248,7 +266,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run DevTrace Drift Guard
-        uses: SUBHAM646/devtrace@v1.0.0
+        uses: SUBHAM646/devtrace@v1.1.0
         with:
           project-dir: "."
           fail-on-error-findings: "true"
@@ -266,22 +284,22 @@ jobs:
                                   |
                                   v
 +-------------------------------------------------------------------+
-|                   Agentic & Self-Healing Layer                    |
+|             Agentic, Self-Healing & Shell Hook Layer              |
 |   Multi-Step Tool Agent (`ask`)  |  Grounded Explainer (`explain`) |
-|   Isolated Sandbox Healer (`heal --verify-cmd`)                   |
+|   Isolated Sandbox Healer (`heal`) | Shell Failure Hook (`hook`)  |
 +-------------------------------------------------------------------+
                                   |
                                   v
 +-------------------------------------------------------------------+
-|                  Deterministic Evidence Engine                    |
+|              Deterministic Evidence & Memory Engine               |
 |   Capture Orchestrator  |  Snapshot Comparator  |  Rule Engine    |
-|   Time-Travel History   |  Markdown Bug Reporter                  |
+|   Time-Travel History   |  Episodic Memory DB   |  MD Reporter    |
 +-------------------------------------------------------------------+
                                   |
                                   v
 +-------------------------------------------------------------------+
 |                    Safe Local Collectors                          |
-|   OS/Arch  |  Python/Node Runtimes  |  Declared vs Installed Deps |
+|   OS/Arch  |  Python/Node/Go/Rust/Java  |  GPU/CUDA  |  Dep Drift |
 +-------------------------------------------------------------------+
 ```
 

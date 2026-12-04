@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devtrace.storage.memory import EpisodicMemoryStore
+
 
 @dataclass(frozen=True)
 class DiagnosticFinding:
@@ -143,6 +145,26 @@ def run_diagnostics(
 
     # Error-log rules (if crash/stack-trace text is provided)
     if error_text:
+        try:
+            past_fix = EpisodicMemoryStore().recall(error_text)
+        except Exception:
+            past_fix = None
+        if past_fix:
+            pkgs = ", ".join(past_fix["fixed_packages"])
+            findings.append(
+                DiagnosticFinding(
+                    rule_id="MEM-FIX-001",
+                    severity="info",
+                    title="Previously verified fix found in local DevTrace memory",
+                    explanation=(
+                        f"This error was resolved {past_fix['hit_count']} time(s) "
+                        f"previously by installing: {pkgs}."
+                    ),
+                    evidence=[f"Signature: {past_fix['signature']}", f"Packages: {pkgs}"],
+                    next_check=f"Run `devtrace heal --apply` to install ({pkgs}).",
+                    uncertainty="Verify package compatibility with current project constraints.",
+                )
+            )
         for raw_mod in sorted(set(_PY_MISSING_MOD_RE.findall(error_text))):
             top_pkg = _normalize_py(raw_mod.split(".")[0])
             in_env = top_pkg in py_installed
@@ -194,6 +216,90 @@ def run_diagnostics(
                     ],
                     next_check=f"Install '{pkg_name}' or verify NODE_PATH resolution.",
                     uncertainty="Path aliases or workspace symlinks may affect resolution.",
+                )
+            )
+    # Rule 6: GPU / CUDA Driver vs NVCC Toolkit Mismatch
+    toolchain = snapshot.get("toolchain") or {}
+    driver_cuda = toolchain.get("driver_cuda_version")
+    nvcc_cuda = toolchain.get("nvcc_version")
+    if driver_cuda and nvcc_cuda:
+        try:
+            drv_major = float(driver_cuda.split(".")[0])
+            nvcc_major = float(nvcc_cuda.split(".")[0])
+            if nvcc_major > drv_major:
+                findings.append(
+                    DiagnosticFinding(
+                        rule_id="GPU-CUDA-001",
+                        severity="error",
+                        title="CUDA toolkit (nvcc) exceeds NVIDIA driver supported CUDA version",
+                        explanation=(
+                            "The installed nvcc compiler targets a newer CUDA version "
+                            "than the host NVIDIA GPU driver supports."
+                        ),
+                        evidence=[
+                            f"NVIDIA driver max CUDA: {driver_cuda}",
+                            f"Installed nvcc CUDA toolkit: {nvcc_cuda}",
+                        ],
+                        next_check=(
+                            "Upgrade the NVIDIA driver or install a CUDA toolkit "
+                            "compatible with the current driver."
+                        ),
+                        uncertainty=(
+                            "Driver-level check only; container runtime overrides may differ."
+                        ),
+                    )
+                )
+        except ValueError:
+            pass
+
+    # Rule 7: Polyglot runtime missing for detected Go / Rust / Java project
+    poly_langs = (snapshot.get("project") or {}).get("detected_languages") or []
+    poly_runtimes = snapshot.get("runtimes") or {}
+    for lang_key, rule_code, label in [
+        ("go", "ENV-GO-001", "Go"),
+        ("rust", "ENV-RUST-001", "Rust (rustc)"),
+        ("java", "ENV-JAVA-001", "Java"),
+    ]:
+        if lang_key in poly_langs and not (poly_runtimes.get(lang_key) or {}).get("available"):
+            findings.append(
+                DiagnosticFinding(
+                    rule_id=rule_code,
+                    severity="error",
+                    title=f"{label} project detected, but {label} runtime is missing on PATH",
+                    explanation=(
+                        f"Project manifests indicate a {label} codebase, "
+                        f"but the {label} executable was not found."
+                    ),
+                    evidence=[f"Detected language '{lang_key}' in project manifests"],
+                    next_check=f"Install {label} or add its bin directory to PATH.",
+                    uncertainty=("Runtime may be installed in a non-PATH SDK manager directory."),
+                )
+            )
+
+    # Rule 8: Go / Rust manifest vs lockfile drift
+    poly_deps = snapshot.get("dependencies") or {}
+    for lang_key, rule_code, lock_name in [
+        ("go", "ENV-GO-002", "go.sum"),
+        ("rust", "ENV-RUST-002", "Cargo.lock"),
+    ]:
+        missing_poly = (poly_deps.get(lang_key) or {}).get("missing_from_env") or []
+        if missing_poly:
+            findings.append(
+                DiagnosticFinding(
+                    rule_id=rule_code,
+                    severity="warning",
+                    title=f"Declared {lang_key.upper()} dependencies missing from {lock_name}",
+                    explanation=(
+                        f"Dependencies declared in the {lang_key.upper()} manifest "
+                        f"are absent from {lock_name}."
+                    ),
+                    evidence=[f"Missing in {lock_name}: {', '.join(missing_poly)}"],
+                    next_check=(
+                        "Run `go mod tidy`"
+                        if lang_key == "go"
+                        else "Run `cargo generate-lockfile` or `cargo check`"
+                    ),
+                    uncertainty=("Lockfile may not have been updated after editing manifest."),
                 )
             )
 
